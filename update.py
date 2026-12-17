@@ -112,7 +112,17 @@ def to_match(r, lg):
         return None
     hg = to_int(r.get("FTHG", r.get("HG")))
     ag = to_int(r.get("FTAG", r.get("AG")))
-    return {"lg": lg, "d": d, "t": r.get("Time", ""), "h": h, "a": a, "hg": hg, "ag": ag, "o": odds_of(r)}
+    return {"lg": lg, "d": d, "t": r.get("Time", ""), "ko": uk_to_utc(d, r.get("Time", "")), "h": h, "a": a, "hg": hg, "ag": ag, "o": odds_of(r)}
+
+def uk_to_utc(d, hhmm):
+    """football-data.co.uk times are UK time; return ISO UTC or None."""
+    try:
+        from zoneinfo import ZoneInfo
+        hh, mm = (int(x) for x in hhmm.strip().split(":")[:2])
+        local = dt.datetime.combine(dt.date.fromordinal(d), dt.time(hh, mm), ZoneInfo("Europe/London"))
+        return local.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:
+        return None
 
 def load():
     cur = season_code(TODAY)
@@ -154,8 +164,125 @@ def load():
     for k in list(fixtures):
         if k in played:
             del fixtures[k]
+    # Full-season schedules (football-data's fixture list only covers the next few days)
+    pl = list(played.values())
+    for lg, slugs in SCHEDULES.items():
+        for m in schedule_fixtures(lg, slugs, pl):
+            k = (m["lg"], m["d"], m["h"], m["a"])
+            dup = any(f["lg"] == lg and f["h"] == m["h"] and f["a"] == m["a"] and abs(f["d"] - m["d"]) <= 2 for f in fixtures.values())
+            done = any(p["lg"] == lg and p["h"] == m["h"] and p["a"] == m["a"] and abs(p["d"] - m["d"]) <= 2 for p in pl if p["d"] > T - 30)
+            if not dup and not done:
+                fixtures[k] = m
     by_d = lambda m: (m["d"], m["h"])
     return sorted(played.values(), key=by_d), sorted(fixtures.values(), key=by_d), missing
+
+
+# ---------------------------------------------------------------- full schedules
+def season_year(d):
+    return d.year if d.month >= 7 else d.year - 1
+
+SY = season_year(TODAY)
+SCHEDULES = {
+    "E0": [f"epl-{SY}"],
+    "SP1": [f"la-liga-{SY}"],
+    "I1": [f"serie-a-{SY}"],
+    "D1": [f"bundesliga-{SY}"],
+    "DNK": [f"superliga-{SY}", f"danish-superliga-{SY}"],
+}
+
+def fetch_schedule(lg, slugs):
+    """fixturedownload.com JSON view -> list of dicts, or None."""
+    for slug in slugs:
+        raw = fetch(f"schedule_{lg}", f"https://fixturedownload.com/view/json/{slug}", True)
+        if not raw:
+            continue
+        text = raw.decode("utf-8", "replace")
+        if "&quot;" in text:
+            import html
+            text = html.unescape(text)
+        i, j = text.find("["), text.rfind("]")
+        if i < 0 or j < i:
+            continue
+        try:
+            data = json.loads(text[i:j + 1])
+            if isinstance(data, list) and data and "HomeTeam" in data[0]:
+                return data
+        except ValueError:
+            continue
+    return None
+
+def norm_name(s):
+    import re, unicodedata
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\b(fc|afc|cf|sc|ac|as|ss|ssc|calcio|club|de|bk|if|1\.|tsg|vfb|vfl|rcd|ud|cd|rc|ca)\b", " ", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+def map_names(rows, played, lg):
+    """Match the schedule's team names to the results files' names by lining up
+    games with the same date and score; fall back to name similarity."""
+    import difflib
+    from collections import Counter, defaultdict
+    ms = [m for m in played if m["lg"] == lg and m["d"] > T - 400]
+    by_day = defaultdict(list)
+    for m in ms:
+        by_day[m["d"]].append(m)
+    votes = defaultdict(Counter)
+    for r in rows:
+        if r.get("HomeTeamScore") is None or r.get("AwayTeamScore") is None:
+            continue
+        d = utc_day(r.get("DateUtc", ""))
+        if d is None:
+            continue
+        cands = [m for dd in (d - 1, d, d + 1) for m in by_day.get(dd, []) if m["hg"] == r["HomeTeamScore"] and m["ag"] == r["AwayTeamScore"]]
+        if len(cands) == 1:
+            votes[r["HomeTeam"]][cands[0]["h"]] += 1
+            votes[r["AwayTeam"]][cands[0]["a"]] += 1
+    mapping = {}
+    for name, c in votes.items():
+        (best, n), = c.most_common(1)
+        if n >= 2:
+            mapping[name] = best
+    known = {t for m in ms if m["d"] > T - 200 for t in (m["h"], m["a"])}
+    free = known - set(mapping.values())
+    for name in {r["HomeTeam"] for r in rows} | {r["AwayTeam"] for r in rows}:
+        if name in mapping:
+            continue
+        if name in known:
+            mapping[name] = name
+            continue
+        nn = norm_name(name)
+        scored = sorted(((difflib.SequenceMatcher(None, nn, norm_name(t)).ratio() + (0.3 if nn and (nn in norm_name(t) or norm_name(t) in nn) else 0), t) for t in free), reverse=True)
+        if scored and scored[0][0] >= 0.75:
+            mapping[name] = scored[0][1]
+            free.discard(scored[0][1])
+    return mapping
+
+def utc_day(s):
+    try:
+        return dt.date.fromisoformat(s[:10]).toordinal()
+    except Exception:
+        return None
+
+def schedule_fixtures(lg, slugs, played):
+    rows = fetch_schedule(lg, slugs)
+    if not rows:
+        print(f"  no full schedule for {lg}")
+        return []
+    mp = map_names(rows, played, lg)
+    out, unmapped = [], set()
+    for r in rows:
+        if r.get("HomeTeamScore") is not None:
+            continue
+        d = utc_day(r.get("DateUtc", ""))
+        if d is None or not (T < d <= T + AHEAD):
+            continue
+        h, a = mp.get(r["HomeTeam"]), mp.get(r["AwayTeam"])
+        if not h or not a:
+            unmapped |= {x for x, y in ((r["HomeTeam"], h), (r["AwayTeam"], a)) if not y}
+            continue
+        out.append({"lg": lg, "d": d, "t": "", "ko": r["DateUtc"].replace(" ", "T"), "h": h, "a": a, "hg": None, "ag": None, "o": None})
+    print(f"  {lg}: {len(out)} scheduled matches in the next {AHEAD} days" + (f", unmatched names: {sorted(unmapped)}" if unmapped else ""))
+    return out
 
 
 # ---------------------------------------------------------------- model
@@ -343,6 +470,13 @@ def main():
         leagues_out[lg]["home_adv"] = round(F["H"], 3) if F else None
         for fx in (f for f in fixtures if f["lg"] == lg and T < f["d"] <= T + AHEAD):
             key = f"{lg}|{iso(fx['d'])}|{fx['h']}|{fx['a']}"
+            if key not in entries:   # same match already tracked under a nearby date?
+                same = next((e for e in entries.values() if e["lg"] == lg and e["h"] == fx["h"] and e["a"] == fx["a"]
+                             and e.get("status") == "upcoming" and abs(dt.date.fromisoformat(e["d"]).toordinal() - fx["d"]) <= 2), None)
+                if same:
+                    entries.pop(same["key"])
+                    same.update({"key": key, "d": iso(fx["d"])})
+                    entries[key] = same
             p = predict(F, fx["h"], fx["a"])
             if not p:
                 continue
@@ -350,7 +484,7 @@ def main():
             if cfg["h2h"]:
                 p = blend(p, hl, fx["h"])
             e = entries.get(key, {"key": key, "lg": lg, "d": iso(fx["d"]), "h": fx["h"], "a": fx["a"], "first": TODAY.isoformat()})
-            e.update({"t": fx["t"], "p": [round(p["H"], 4), round(p["D"], 4), round(p["A"], 4)],
+            e.update({"t": fx["t"], "ko": fx.get("ko"), "p": [round(p["H"], 4), round(p["D"], 4), round(p["A"], 4)],
                       "xg": [round(p["lh"], 2), round(p["la"], 2)], "top": p["top"], "pick": pick_of(p),
                       "o": fx["o"], "cfg": cfg, "updated": TODAY.isoformat(), "status": "upcoming"})
             entries[key] = e

@@ -188,7 +188,7 @@ function renderUp(){
  $('up').innerHTML=days.map(d=>`<div class="day"><h3>${fmt(d)}</h3>${U.filter(e=>e.d===d).map(row).join('')}</div>`).join('');
  $('up').querySelectorAll('.mh').forEach(b=>b.addEventListener('click',()=>toggle(b)))}
 function row(e){const p=e.p,k=e.pick;
- return `<div class="m" data-k="${esc(e.key)}"><button class="mh" aria-expanded="false"><span class="small mute">${esc(e.t||'')}</span><span class="tm">${esc(e.h)} – ${esc(e.a)}${LG==='ALL'?`<small>${esc(lgName(e.lg))}</small>`:''}</span><span class="pbar" aria-label="Home ${pct(p[0])}, draw ${pct(p[1])}, away ${pct(p[2])}">${p.map(x=>`<span style="flex-basis:${x*100}%">${x>.12?pct(x):''}</span>`).join('')}</span><span class="pick">${PK[k]} ${pct(p[IX[k]])}<small>model pick</small></span></button></div>`}
+ return `<div class="m" data-k="${esc(e.key)}"><button class="mh" aria-expanded="false"><span class="small mute">${esc(e.ko?new Date(e.ko).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):(e.t||''))}</span><span class="tm">${esc(e.h)} – ${esc(e.a)}${LG==='ALL'?`<small>${esc(lgName(e.lg))}</small>`:''}</span><span class="pbar" aria-label="Home ${pct(p[0])}, draw ${pct(p[1])}, away ${pct(p[2])}">${p.map(x=>`<span style="flex-basis:${x*100}%">${x>.12?pct(x):''}</span>`).join('')}</span><span class="pick">${PK[k]} ${pct(p[IX[k]])}<small>model pick</small></span></button></div>`}
 function toggle(b){const box=b.parentElement,open=b.getAttribute('aria-expanded')==='true';
  box.querySelector('.det')?.remove();b.setAttribute('aria-expanded',!open);if(open)return;
  const e=S.entries.find(x=>x.key===box.dataset.k),D=S.details[e.key]||{};
