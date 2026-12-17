@@ -18,7 +18,7 @@ CACHE = os.path.join(ROOT, "cache")
 OUT = os.path.join(ROOT, "docs", "data", "site.json")
 BASE = "https://www.football-data.co.uk/"
 OFFLINE = os.environ.get("FP_OFFLINE")          # folder of CSVs, for testing
-TODAY = dt.date.fromisoformat(os.environ["FP_TODAY"]) if os.environ.get("FP_TODAY") else dt.datetime.utcnow().date()
+TODAY = dt.date.fromisoformat(os.environ["FP_TODAY"]) if os.environ.get("FP_TODAY") else dt.datetime.now(dt.timezone.utc).date()
 T = TODAY.toordinal()
 
 LEAGUES = {"E0": "Premier League", "SP1": "La Liga", "I1": "Serie A", "D1": "Bundesliga", "DNK": "Danish Superliga"}
@@ -192,23 +192,22 @@ SCHEDULES = {
 
 def fetch_schedule(lg, slugs):
     """fixturedownload.com JSON view -> list of dicts, or None."""
+    import html, re
     for slug in slugs:
-        raw = fetch(f"schedule_{lg}", f"https://fixturedownload.com/view/json/{slug}", True)
-        if not raw:
-            continue
-        text = raw.decode("utf-8", "replace")
-        if "&quot;" in text:
-            import html
-            text = html.unescape(text)
-        i, j = text.find("["), text.rfind("]")
-        if i < 0 or j < i:
-            continue
-        try:
-            data = json.loads(text[i:j + 1])
-            if isinstance(data, list) and data and "HomeTeam" in data[0]:
-                return data
-        except ValueError:
-            continue
+        for url in (f"https://fixturedownload.com/feed/json/{slug}", f"https://fixturedownload.com/view/json/{slug}"):
+            raw = fetch(f"schedule_{lg}", url, True)
+            if not raw:
+                continue
+            text = raw.decode("utf-8", "replace").strip()
+            if not text.startswith("["):      # HTML page: the JSON sits in a <textarea>
+                m = re.search(r"<textarea[^>]*>(.*?)</textarea>", text, re.S)
+                text = html.unescape(m.group(1)).strip() if m else ""
+            try:
+                data = json.loads(text)
+                if isinstance(data, list) and data and "HomeTeam" in data[0]:
+                    return data
+            except ValueError:
+                pass
     return None
 
 def norm_name(s):
@@ -507,7 +506,7 @@ def main():
     ents = sorted(entries.values(), key=lambda e: (e["d"], e["lg"], e["h"]))
     done = [e for e in ents if e["status"] in ("right", "wrong")]
     out = {
-        "updated": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC") if not os.environ.get("FP_TODAY") else TODAY.isoformat() + " (test)",
+        "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if not os.environ.get("FP_TODAY") else TODAY.isoformat() + " (test)",
         "today": TODAY.isoformat(),
         "latest_result": iso(played[-1]["d"]) if played else None,
         "missing": missing,
