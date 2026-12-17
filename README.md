@@ -19,7 +19,7 @@ Everything runs on GitHub, so no computer needs to be switched on:
 
 ## Setup (once)
 
-1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+1. Nothing to switch on: the workflow publishes the site to the `gh-pages` branch, which GitHub serves automatically (if not, Settings → Pages → Source: Deploy from a branch → gh-pages).
 2. **Actions** tab → *Update predictions* → **Run workflow**. The first run takes about a minute.
 3. The site address appears under **Settings → Pages** (`https://<user>.github.io/<repo>/`).
 
