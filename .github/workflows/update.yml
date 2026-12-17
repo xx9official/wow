@@ -1,0 +1,50 @@
+name: Update predictions
+
+on:
+  schedule:
+    # 06:17 and 18:17 UTC every day (07:17 and 19:17 in Denmark in winter)
+    - cron: "17 6,18 * * *"
+  workflow_dispatch:      # "Run workflow" button on the Actions tab
+  push:
+    branches: [main]
+    paths-ignore: ["docs/data/**", "cache/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download results, predict, update log
+        run: python update.py
+
+      - name: Save the updated log to the repository
+        run: |
+          git config user.name "predictions-bot"
+          git config user.email "predictions-bot@users.noreply.github.com"
+          git add docs/data cache
+          git diff --cached --quiet || git commit -m "Update predictions $(date -u +'%Y-%m-%d %H:%M')"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
