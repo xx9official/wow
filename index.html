@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Football predictions</title>
+<meta name="description" content="Statistical predictions for every upcoming match in the Premier League, La Liga, Serie A, Bundesliga and Danish Superliga, with a public log of every prediction marked right or wrong.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--pitch:light-dark(#0e4d2c,#0a3a21);--bg:light-dark(#f4f6f3,#0c120e);--card:light-dark(#fff,#151d18);--ink:light-dark(#111a14,#e9efe9);--mute:light-dark(#56635a,#9aa89e);--line:light-dark(#dde3de,#26302a);--home:light-dark(#0e7a43,#3fcf7f);--draw:light-dark(#7b857e,#8d978f);--away:light-dark(#d9480f,#ff7a45);--acc:#f5c518;--ok:light-dark(#0e7a43,#3fcf7f);--bad:light-dark(#c92a2a,#ff6b6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+select,input,button{font:inherit;font-size:16px;color:inherit}
+select,input{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+button{min-height:40px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-top:20px}
+.card h2{font-size:28px;margin-bottom:6px}
+.mute{color:var(--mute)}.small{font-size:14px}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--pitch);color:#fff;padding:26px 0 0;background-image:linear-gradient(90deg,transparent 49.85%,rgba(255,255,255,.1) 49.85% 50.15%,transparent 50.15%),radial-gradient(circle at 50% 100%,transparent 80px,rgba(255,255,255,.1) 81px 83px,transparent 84px)}
+header h1{font-size:clamp(34px,6vw,54px)}
+.lead{opacity:.9;margin:6px 0 0;max-width:62ch}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px}
+.stats div{font-size:14px;opacity:.9}.stats b{display:block;font:700 30px "Barlow Condensed",sans-serif;opacity:1}
+nav{display:flex;gap:4px;margin-top:20px;overflow-x:auto}
+nav a{color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px 10px 0 0;font-weight:600;opacity:.8;white-space:nowrap}
+nav a.on{background:var(--bg);color:var(--ink);opacity:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.chips button{border-radius:999px;padding:6px 14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<header>
+ <div class="wrap">
+  <h1>Football predictions</h1>
+  <p class="lead">Every upcoming match, rated by a statistical model built on recent results. Each prediction is locked before kick-off and marked right or wrong when the result comes in — wins and losses both stay on the record.</p>
+  <div class="stats" id="hstats"></div>
+  <nav><a href="#upcoming" data-t="upcoming">Upcoming</a><a href="#log" data-t="log">Results log</a><a href="#check" data-t="check">How good is it?</a></nav>
+ </div>
+</header>
+
+<main class="wrap">
+<div class="chips" id="chips" role="group" aria-label="League filter"></div>
+<p id="err" class="card" hidden></p>
+
+<!-- UPCOMING -->
+<style>
+.day{margin-top:22px}
+.day h3{font-size:22px;margin:0 0 8px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.mh{display:grid;grid-template-columns:3.6em minmax(0,1fr) minmax(150px,38%) 7.5em;gap:12px;align-items:center;padding:12px 16px;cursor:pointer;width:100%;text-align:left;background:none;border:0;border-radius:12px;font-weight:400}
+.mh:hover{background:var(--bg)}
+.tm{font-weight:600;overflow-wrap:anywhere}.tm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.pbar{display:flex;height:26px;border-radius:6px;overflow:hidden;font:700 14px "Barlow Condensed",sans-serif;color:#fff}
+.pbar span{display:grid;place-items:center;overflow:hidden;white-space:nowrap}
+.pbar span:nth-child(1){background:var(--home)}.pbar span:nth-child(2){background:var(--draw)}.pbar span:nth-child(3){background:var(--away)}
+.pick{font-weight:700;font-size:14px;text-align:right}
+.pick small{display:block;font-weight:400;color:var(--mute)}
+@media(max-width:640px){.mh{grid-template-columns:3em minmax(0,1fr) auto;grid-template-areas:"t n p" "b b b";row-gap:8px}.mh>:nth-child(1){grid-area:t}.mh>:nth-child(2){grid-area:n}.mh .pbar{grid-area:b}.mh .pick{grid-area:p}}
+.det{border-top:1px solid var(--line);padding:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;font-size:15px}
+@media(max-width:800px){.det{grid-template-columns:minmax(0,1fr)}}
+.det h4{margin:0 0 6px;font-size:15px}
+.form{display:flex;gap:5px;margin:4px 0 10px}
+.f{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:5px;color:#fff;font-weight:700;font-size:13px}
+.fW{background:var(--ok)}.fD{background:var(--draw)}.fL{background:var(--bad)}
+.list{width:100%;border-collapse:collapse;font-size:15px}
+.list td,.list th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+.list th{font-size:13px;color:var(--mute);font-weight:600}
+.num{text-align:right!important;white-space:nowrap}
+.odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.odds input{width:100%}
+.cr{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.track{position:relative;height:16px;background:var(--bg);border-radius:4px;overflow:hidden}
+.track i{position:absolute;inset:0 auto 0 0;opacity:.85}
+.track u{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--ink)}
+.tag{font-weight:600;font-size:13px;padding:1px 6px;border-radius:5px;background:var(--bg);white-space:nowrap}
+.tag.up{background:var(--acc);color:#111}
+</style>
+<section id="t-upcoming">
+ <div id="up"></div>
+</section>
+
+<!-- LOG -->
+<style>
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.tiles>div{background:var(--bg);border-radius:10px;padding:12px 14px}
+.tiles .big{font-size:42px}.tiles b{display:block;font-size:14px}.tiles small{color:var(--mute);font-size:13px}
+@media(max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hbar{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.hbar .t{height:20px;background:var(--bg);border-radius:6px;overflow:hidden}.hbar .t i{display:block;height:100%}
+.weeks{display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:10px;border-bottom:1px solid var(--line);overflow-x:auto;padding-top:20px}
+.wk{flex:1 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;color:var(--mute)}
+.wk i{display:block;width:100%;background:var(--home);border-radius:4px 4px 0 0;position:relative}
+.wk i b{position:absolute;top:-18px;left:0;right:0;text-align:center;color:var(--ink);font-size:12px}
+.wkl{display:flex;gap:6px;overflow-x:auto}.wkl span{flex:1 0 34px;text-align:center;font-size:11px;color:var(--mute)}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+</style>
+<section id="t-log" hidden>
+ <div class="card">
+  <h2 id="lhead">Results log</h2>
+  <p class="mute small">Only real predictions made before kick-off. Updated automatically twice a day.</p>
+  <div class="tiles" id="ltiles"></div>
+ </div>
+ <div class="card"><h2>Hit rate by week</h2><div id="weeks"></div></div>
+ <div class="card"><h2>By league</h2><div id="lbars"></div></div>
+ <div class="card"><h2>Every prediction</h2><div class="scroll"><table class="list" id="ltable"></table></div><div id="lmore"></div></div>
+</section>
+
+<!-- CHECK -->
+<style>
+.grid td.best{background:var(--acc);color:#111;font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:6px}
+.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section id="t-check" hidden>
+ <div class="card">
+  <h2 id="chead">How good is it?</h2>
+  <p class="mute">Every finished match of the period is predicted again using only results from <i>before</i> that day, then checked against the real score. Compared with the bookmakers' favourite and with always picking the home team.</p>
+  <div class="seg" id="per" role="group" aria-label="Period"><button data-d="7">Last 7 days</button><button data-d="30">Last 30 days</button><button data-d="90" aria-pressed="true">Last 90 days</button></div>
+  <div class="tiles" id="ctiles"></div>
+  <div style="margin-top:16px" id="cbars"></div>
+  <p class="small mute" id="cnote"></p>
+ </div>
+ <div class="card">
+  <h2>Settings used</h2>
+  <p class="mute small">The model re-tests itself on every update: for each league it tries 3, 6 and 12 months of history, with and without head-to-head, and uses whichever predicted the last 90 days best (lowest log loss — how much probability it put on what actually happened).</p>
+  <div id="cgrids"></div>
+ </div>
+ <div class="card"><h2>Every match in the period</h2><div class="scroll"><table class="list" id="cmatches"></table></div></div>
+</section>
+
+<style>
+footer{margin:32px 0 40px;font-size:14px;color:var(--mute);display:grid;gap:8px}
+footer b{color:var(--ink)}
+</style>
+<footer>
+ <p><b>How it works.</b> Each team gets attack and defence ratings from recent league results (recent games count more), with home advantage measured per league. A Poisson model turns them into the chance of every score; head-to-head nudges it when that helped in testing. It can't see injuries, line-ups or motivation, which bookmakers can, so their odds are usually a little more accurate.</p>
+ <p><b>Not betting advice.</b> These are probabilities, not tips — even a 70% pick loses 3 times in 10. Over time no model reliably beats the bookmakers' margin. 18+. If gambling stops being fun, help is free and confidential at <a href="https://www.stopspillet.dk">StopSpillet.dk</a> (+45 70 22 28 25) or <a href="https://www.begambleaware.org">BeGambleAware.org</a>.</p>
+ <p id="src">Data: football-data.co.uk.</p>
+</footer>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const pct=p=>Math.round(p*100)+'%';
+const fmt=s=>new Date(s+'T12:00:00Z').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+const fmtS=s=>new Date(s+'T12:00:00Z').toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const PK={H:'Home',D:'Draw',A:'Away'},IX={H:0,D:1,A:2};
+const resOf=(h,a)=>h>a?'H':h<a?'A':'D';
+const pickOf=p=>p[0]>=p[1]&&p[0]>=p[2]?'H':p[2]>=p[1]?'A':'D';
+let S=null,LG='ALL',PER=90,SHOW=60;
+
+fetch('data/site.json?'+Date.now()).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{S=d;init()}).catch(e=>{$('err').hidden=false;$('err').textContent='The predictions could not be loaded yet. If the site was just set up, the first update may still be running — try again in a few minutes.'});
+
+function init(){
+ const L=S.leagues;
+ $('chips').innerHTML=[['ALL','All leagues'],...Object.entries(L).map(([k,v])=>[k,v.name])].map(([k,n])=>`<button data-lg="${esc(k)}" aria-pressed="${k===LG}">${esc(n)}</button>`).join('');
+ $('chips').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{LG=b.dataset.lg;SHOW=60;$('chips').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}));
+ $('per').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{PER=+b.dataset.d;$('per').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderCheck()}));
+ $('src').innerHTML=`Data: free results and odds from <a href="https://www.football-data.co.uk">football-data.co.uk</a>. Last update ${esc(S.updated)}; latest result ${S.latest_result?fmtS(S.latest_result):'–'}.`;
+ const done=S.entries.filter(e=>e.status==='right'||e.status==='wrong'),r=done.filter(e=>e.status==='right').length;
+ $('hstats').innerHTML=`<div><b>${S.summary.upcoming}</b>upcoming predictions</div><div><b>${done.length?pct(r/done.length):'–'}</b>right so far (${r} of ${done.length})</div><div><b>${Object.keys(L).length}</b>leagues</div>`;
+ addEventListener('hashchange',tab);tab()}
+function tab(){const t=(location.hash||'#upcoming').slice(1);const ok=['upcoming','log','check'].includes(t)?t:'upcoming';
+ for(const s of ['upcoming','log','check'])$('t-'+s).hidden=s!==ok;
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.t===ok));render()}
+function render(){if(!S)return;renderUp();renderLog();renderCheck()}
+const inLg=e=>LG==='ALL'||e.lg===LG;
+const lgName=k=>S.leagues[k]?.name||k;
+
+// ---------- upcoming ----------
+function renderUp(){
+ const U=S.entries.filter(e=>e.status==='upcoming'&&inLg(e));
+ if(!U.length){$('up').innerHTML=`<div class="card mute">No upcoming matches in the next 14 days${LG==='DNK'?' — the Superliga is on its winter break':''}.</div>`;return}
+ const days=[...new Set(U.map(e=>e.d))];
+ $('up').innerHTML=days.map(d=>`<div class="day"><h3>${fmt(d)}</h3>${U.filter(e=>e.d===d).map(row).join('')}</div>`).join('');
+ $('up').querySelectorAll('.mh').forEach(b=>b.addEventListener('click',()=>toggle(b)))}
+function row(e){const p=e.p,k=e.pick;
+ return `<div class="m" data-k="${esc(e.key)}"><button class="mh" aria-expanded="false"><span class="small mute">${esc(e.ko?new Date(e.ko).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):(e.t||''))}</span><span class="tm">${esc(e.h)} – ${esc(e.a)}${LG==='ALL'?`<small>${esc(lgName(e.lg))}</small>`:''}</span><span class="pbar" aria-label="Home ${pct(p[0])}, draw ${pct(p[1])}, away ${pct(p[2])}">${p.map(x=>`<span style="flex-basis:${x*100}%">${x>.12?pct(x):''}</span>`).join('')}</span><span class="pick">${PK[k]} ${pct(p[IX[k]])}<small>model pick</small></span></button></div>`}
+function toggle(b){const box=b.parentElement,open=b.getAttribute('aria-expanded')==='true';
+ box.querySelector('.det')?.remove();b.setAttribute('aria-expanded',!open);if(open)return;
+ const e=S.entries.find(x=>x.key===box.dataset.k),D=S.details[e.key]||{};
+ const fr=(t,f)=>`<b>${esc(t)}</b><div class="form">${(f||[]).map(x=>`<span class="f f${x.r}" title="${esc(x.h)} ${x.hg}–${x.ag} ${esc(x.a)}">${x.r}</span>`).join('')||'<span class="small mute">–</span>'}</div>`;
+ const c=D.h2hc||[0,0,0],n=c[0]+c[1]+c[2];
+ const det=document.createElement('div');det.className='det';
+ det.innerHTML=`<div><h4>Prediction</h4><p>Expected goals <b>${e.xg[0]}</b> – <b>${e.xg[1]}</b></p><p class="small">Likely scores: ${e.top.map(s=>`<b>${s[0]}–${s[1]}</b> ${pct(s[2])}`).join(' · ')}</p><p class="small mute">Fair odds: ${e.p.map(x=>(1/x).toFixed(2)).join(' / ')}. Settings: ${e.cfg.months} months${e.cfg.h2h?' + head-to-head':''}.</p></div>
+ <div><h4>Recent form <span class="mute small">(oldest first)</span></h4>${fr(e.h,D.fh)}${fr(e.a,D.fa)}<h4>Head-to-head</h4>${n?`<p class="small">${esc(e.h)} ${c[0]} · draws ${c[1]} · ${esc(e.a)} ${c[2]} (last ${n})</p><table class="list small">${D.h2h.slice(0,5).map(m=>`<tr><td>${fmtS(m.d)}</td><td>${esc(m.h)}</td><td class="num"><b>${m.hg}–${m.ag}</b></td><td>${esc(m.a)}</td></tr>`).join('')}</table>`:'<p class="small mute">No meetings in the last five seasons.</p>'}</div>
+ <div><h4>Compare with your bookmaker</h4><p class="small mute">${e.o?'Filled with average market odds — type your own.':'Type decimal odds.'}</p><div class="odds"><input aria-label="Home odds" inputmode="decimal" value="${e.o?e.o[0]:''}"><input aria-label="Draw odds" inputmode="decimal" value="${e.o?e.o[1]:''}"><input aria-label="Away odds" inputmode="decimal" value="${e.o?e.o[2]:''}"></div><div class="cmp"></div></div>`;
+ box.appendChild(det);
+ const ins=[...det.querySelectorAll('.odds input')],out=det.querySelector('.cmp');
+ const cmp=()=>{const o=ins.map(i=>parseFloat(i.value.replace(',','.')));if(o.some(x=>!(x>1))){out.innerHTML='';return}
+  const im=o.map(x=>1/x),s=im[0]+im[1]+im[2],f=im.map(x=>x/s),col=['--home','--draw','--away'];
+  out.innerHTML=e.p.map((p,i)=>{const up=p-f[i]>.03;return `<div class="cr"><b>${['Home','Draw','Away'][i]}</b><div class="track"><i style="width:${p*100}%;background:var(${col[i]})"></i><u style="left:calc(${f[i]*100}% - 1px)"></u></div><span class="tag${up?' up':''}">${pct(p)} vs ${pct(f[i])}</span></div>`}).join('')+`<p class="small mute">Bar = model, line = odds without the ${((s-1)*100).toFixed(1)}% margin.</p>`};
+ ins.forEach(i=>i.addEventListener('input',cmp));cmp()}
+
+// ---------- log ----------
+function tiles(el,t){el.innerHTML=t.map(x=>`<div><div class="big"${x.c?` style="color:var(${x.c})"`:''}>${x.v}</div><b>${x.l}</b>${x.s?`<small>${x.s}</small>`:''}</div>`).join('')}
+function hbars(el,rows){el.innerHTML=rows.length?rows.map(r=>`<div class="hbar"><span>${r.l}</span><div class="t"><i style="width:${Math.min(r.v,1)*100}%;background:var(${r.c})"></i></div><b class="num">${pct(r.v)}</b></div>`).join(''):'<p class="mute">Nothing finished yet.</p>'}
+function renderLog(){
+ const E=S.entries.filter(inLg),done=E.filter(e=>e.status==='right'||e.status==='wrong'),r=done.filter(e=>e.status==='right').length;
+ $('lhead').textContent=`Results log${LG==='ALL'?'':' — '+lgName(LG)}`;
+ tiles($('ltiles'),[{v:done.length?pct(r/done.length):'–',l:'Right',c:'--ok',s:`${r} of ${done.length} finished`},{v:r,l:'Right',c:'--ok'},{v:done.length-r,l:'Wrong',c:'--bad'},{v:E.filter(e=>e.status==='upcoming'||e.status==='waiting').length,l:'Waiting for result'}]);
+ // weekly
+ const wk={};done.forEach(e=>{const d=new Date(e.d+'T12:00:00Z'),m=new Date(d);m.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));const k=m.toISOString().slice(0,10);(wk[k]=wk[k]||[0,0]);wk[k][1]++;if(e.status==='right')wk[k][0]++});
+ const ks=Object.keys(wk).sort().slice(-16);
+ $('weeks').innerHTML=ks.length?`<div class="weeks">${ks.map(k=>`<div class="wk" title="${wk[k][0]} of ${wk[k][1]}"><i style="height:${wk[k][0]/wk[k][1]*100}%"><b>${pct(wk[k][0]/wk[k][1])}</b></i></div>`).join('')}</div><div class="wkl">${ks.map(k=>`<span>${fmtS(k)}</span>`).join('')}</div><p class="small mute">Share of predictions that were right, per week (Monday–Sunday). Hover for the count.</p>`:'<p class="mute">The first results arrive after the first matches are played.</p>';
+ const by={};done.forEach(e=>{(by[e.lg]=by[e.lg]||[0,0]);by[e.lg][1]++;if(e.status==='right')by[e.lg][0]++});
+ hbars($('lbars'),Object.entries(by).map(([k,[a,b]])=>({l:`${esc(lgName(k))} <span class="small mute">(${b})</span>`,v:a/b,c:'--ok'})));
+ const list=E.filter(e=>e.status!=='upcoming').slice().reverse();
+ const st=e=>e.status==='right'?'<span class="ok">✓ right</span>':e.status==='wrong'?'<span class="bad">✗ wrong</span>':e.status==='void'?'<span class="mute">postponed</span>':'<span class="mute">waiting</span>';
+ $('ltable').innerHTML=list.length?`<tr><th>Date</th><th>Match</th><th>Predicted</th><th class="num">Score</th><th></th></tr>`+list.slice(0,SHOW).map(e=>`<tr><td>${fmtS(e.d)}</td><td>${esc(e.h)} – ${esc(e.a)}${LG==='ALL'?` <span class="small mute">${esc(lgName(e.lg))}</span>`:''}</td><td>${PK[e.pick]} ${pct(e.p[IX[e.pick]])}</td><td class="num"><b>${e.hg!=null?e.hg+'–'+e.ag:''}</b></td><td>${st(e)}</td></tr>`).join(''):'<tr><td class="mute">No finished matches yet. Predictions move here automatically after the final whistle.</td></tr>';
+ $('lmore').innerHTML=list.length>SHOW?`<button style="margin-top:12px">Show more (${list.length-SHOW} older)</button>`:'';
+ $('lmore').querySelector('button')?.addEventListener('click',()=>{SHOW+=100;renderLog()})}
+
+// ---------- check ----------
+function renderCheck(){
+ const from=new Date(S.today+'T00:00:00Z');from.setUTCDate(from.getUTCDate()-PER);const f=from.toISOString().slice(0,10);
+ const ks=LG==='ALL'?Object.keys(S.leagues):[LG];
+ const rows=ks.flatMap(k=>(S.leagues[k]?.check||[]).filter(m=>m.d>=f).map(m=>({...m,lg:k}))).sort((a,b)=>b.d.localeCompare(a.d));
+ $('chead').textContent=`How good is it?${LG==='ALL'?'':' — '+lgName(LG)}`;
+ let n=rows.length,hit=0,home=0,bn=0,bh=0,pa=0;
+ rows.forEach(m=>{const r=resOf(m.hg,m.ag);if(pickOf(m.p)===r)hit++;if(r==='H')home++;pa+=m.p[IX[r]];if(m.o){const im=m.o.map(x=>1/x);bn++;if(im.indexOf(Math.max(...im))===IX[r])bh++}});
+ if(!n){$('ctiles').innerHTML='';$('cbars').innerHTML='';$('cnote').textContent=`No finished matches in the last ${PER} days${LG==='DNK'?' (winter break)':''}. Pick a longer period.`;$('cmatches').innerHTML=''}
+ else{
+  tiles($('ctiles'),[{v:pct(hit/n),l:'Model right',c:'--ok',s:`${hit} of ${n} matches`},{v:bn?pct(bh/bn):'–',l:"Bookmakers' favourite",s:bn?`${bh} of ${bn}`:'no odds'},{v:pct(home/n),l:'Home team won',s:'= always picking home'},{v:pct(pa/n),l:'Avg. chance on the real result',s:'higher is better'}]);
+  hbars($('cbars'),[{l:'This model',v:hit/n,c:'--home'},...(bn?[{l:"Bookmakers' favourite",v:bh/bn,c:'--acc'}]:[]),{l:'Always pick home',v:home/n,c:'--draw'}]);
+  $('cnote').textContent=n<40?`Only ${n} matches — too few to judge; one lucky weekend changes this a lot. The 90-day view is fairer.`:'';
+  $('cmatches').innerHTML=`<tr><th>Date</th><th>Match</th><th class="num">Score</th><th>Home / Draw / Away</th><th>Pick</th><th></th></tr>`+rows.slice(0,300).map(m=>{const k=pickOf(m.p),ok=k===resOf(m.hg,m.ag);return `<tr><td>${fmtS(m.d)}</td><td>${esc(m.h)} – ${esc(m.a)}${LG==='ALL'?` <span class="small mute">${esc(lgName(m.lg))}</span>`:''}</td><td class="num"><b>${m.hg}–${m.ag}</b></td><td class="small">${m.p.map(pct).join(' / ')}</td><td>${PK[k]} ${pct(m.p[IX[k]])}</td><td class="${ok?'ok':'bad'}">${ok?'✓':'✗'}</td></tr>`}).join('')}
+ $('cgrids').innerHTML=ks.map(k=>{const L=S.leagues[k];if(!L)return'';const best=L.grid.filter(g=>g.ll!=null).sort((a,b)=>a.ll-b.ll)[0];
+  const cell=(mo,h)=>{const g=L.grid.find(x=>x.months===mo&&x.h2h===h);return g&&g.n?`<td class="num${g===best?' best':''}">${pct(g.hits/g.n)} <span class="small">(${g.ll})</span></td>`:'<td class="num mute">–</td>'};
+  return `<h3 style="margin:16px 0 6px;font-size:20px">${esc(L.name)}</h3><div class="scroll"><table class="list grid"><tr><th>History</th><th class="num">Without head-to-head</th><th class="num">With head-to-head</th></tr>${[3,6,12].map(mo=>`<tr><td>Last ${mo} months</td>${cell(mo,false)}${cell(mo,true)}</tr>`).join('')}${L.book.n?`<tr><td>Bookmakers</td><td class="num" colspan="2">${pct(L.book.hits/L.book.n)} <span class="small">(${L.book.ll})</span></td></tr>`:''}</table></div>`}).join('')+'<p class="small mute">Hit rate over the last 90 days, log loss in brackets (lower is better). Highlighted = settings in use now.</p>'}
+}
+</script>
+</body>
+</html>
